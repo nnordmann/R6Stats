@@ -30,9 +30,16 @@ Formel: `Grad pro Maus-Count = Sens × Multiplier × 0.2864789`. Die cm/360-Anze
 
 ## Modi
 
-- **Gridshot** – 3 Ziele gleichzeitig, möglichst viele Treffer in 30 s.
-- **Flick** – weite Flicks. Am Ende sagt dir die **Over/Undershoot-Analyse**, ob du über das Ziel hinausschießt oder zu kurz ziehst.
+- **Gridshot** – 3 Ziele gleichzeitig, möglichst viele Treffer.
+- **Flick** – weite Flicks, mit Over/Undershoot-Auswertung und ms pro Ziel.
+- **Kopfhöhe** – kleine Ziele nur auf einer Linie: Fadenkreuz auf Kopfhöhe halten, horizontal flicken.
 - **Tracking** – einem Ziel mit wechselnder Richtung folgen, gemessen wird die Zeit auf dem Ziel.
+- **Peek** – Winkel halten: ein Ziel kommt kurz hinter einer Kante raus, gemessen wird die Reaktionszeit in ms.
+- **Warm-up** – Gridshot, Flick und Tracking nacheinander mit Gesamtauswertung.
+
+Nach jeder Runde: großes Ergebnis, Vergleich zum Bestwert, **Trefferbild** (wo deine Schüsse relativ zur Zielmitte lagen) und **Verlauf** über alle Runden pro Modus und Visier.
+
+Einstellbar: Rundenlänge, Zielgröße, Fadenkreuz-Größe und -Farbe.
 
 ## Visier (ADS)
 

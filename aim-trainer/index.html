@@ -72,6 +72,16 @@
   .foot { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
   kbd { font: 12px/16px var(--mono); padding: 2px 6px; border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 4px; color: var(--text2); }
   .group { display: grid; gap: 12px; }
+  input[type=color] { box-sizing: border-box; width: 100%; height: 36px; padding: 4px; background: var(--deep); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  .top { display: flex; justify-content: space-between; gap: 24px; }
+  .sum { display: grid; gap: 16px; align-content: start; }
+  .map { display: grid; gap: 8px; justify-items: center; width: 160px; text-align: center; }
+  .hist { display: grid; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .chart { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; gap: 0 12px; }
+  .chart svg { grid-row: span 2; }
+  .chart span:first-of-type { align-self: start; } .chart span:last-of-type { align-self: end; }
+  .primary { height: 44px; padding: 0 20px; background: var(--text); color: var(--bg); border-color: transparent; font-weight: 500; justify-self: start; }
+  .primary:hover { background: #fff; }
 
   #hud { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); font: 15px var(--mono); font-variant-numeric: tabular-nums; color: var(--text2); pointer-events: none; white-space: pre; }
 </style>
@@ -94,14 +104,16 @@
         </div>
       </div>
       <div class="group">
-        <h2>Modus</h2>
+        <div class="head"><h2>Modus</h2><button id="warmup" type="button" class="small">Warm-up: Gridshot, Flick, Tracking</button></div>
         <div class="modes">
           <button class="mode" data-mode="grid"><span><span class="name">Gridshot</span><br><span class="desc">Drei Ziele gleichzeitig, so viele Treffer wie möglich</span></span><span class="best"></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
           <button class="mode" data-mode="flick"><span><span class="name">Flick</span><br><span class="desc">Weite Flicks, danach Over- und Undershoot-Auswertung</span></span><span class="best"></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+          <button class="mode" data-mode="head"><span><span class="name">Kopfhöhe</span><br><span class="desc">Kleine Ziele auf einer Linie, Fadenkreuz auf Kopfhöhe halten</span></span><span class="best"></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
           <button class="mode" data-mode="track"><span><span class="name">Tracking</span><br><span class="desc">Einem Ziel mit wechselnder Richtung folgen</span></span><span class="best"></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+          <button class="mode" data-mode="peek"><span><span class="name">Peek</span><br><span class="desc">Winkel halten, Ziel kommt kurz hinter der Kante raus</span></span><span class="best"></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
         </div>
       </div>
-      <div class="foot">30 s pro Runde · <kbd>Esc</kbd> bricht ab</div>
+      <div class="foot"><kbd>Esc</kbd> bricht ab</div>
     </div>
 
     <div class="settings">
@@ -135,6 +147,15 @@
           <label>Multiplier <input id="adsMult" type="number" step="0.001" min="0.001"></label>
         </div>
       </section>
+      <section>
+        <h2>Runde</h2>
+        <div class="grid2">
+          <label>Rundenlänge in s <input id="round" type="number" step="5" min="10" max="300"></label>
+          <label>Zielgröße in % <input id="tsize" type="number" step="10" min="30" max="300"></label>
+          <label>Fadenkreuz in px <input id="xsize" type="number" step="1" min="3" max="40"></label>
+          <label>Fadenkreuz-Farbe <input id="xcolor" type="color"></label>
+        </div>
+      </section>
       <label class="check"><input id="sound" type="checkbox"> Sound</label>
     </div>
   </div>
@@ -147,7 +168,8 @@ const degPerCount = (sens, mult) => sens * mult * R6_YAW;
 const cmPer360 = (sens, mult, dpi) => 360 / degPerCount(sens, mult) / dpi * 2.54;
 console.assert(Math.abs(degPerCount(10, 0.02) - 0.0572958) < 1e-6, 'R6 yaw formula');
 
-const DEFAULTS = { sensX: 10, sensY: 10, fov: 84, dpi: 800, mult: 0.02, adsMult: 0.02, ads1: 50, ads15: 50, ads2: 50, ads25: 50, ads3: 50, ads4: 50, ads5: 50, ads12: 50 };
+const DEFAULTS = { sensX: 10, sensY: 10, fov: 84, dpi: 800, mult: 0.02, adsMult: 0.02, ads1: 50, ads15: 50, ads2: 50, ads25: 50, ads3: 50, ads4: 50, ads5: 50, ads12: 50, round: 30, tsize: 100, xsize: 9 };
+const UNIT = { track: ' %', peek: ' ms' };
 const SCOPES = { hip: 1, ads1: 1, ads15: 1.5, ads2: 2, ads25: 2.5, ads3: 3, ads4: 4, ads5: 5, ads12: 12 };
 // GameSettings.ini key -> our setting
 const INI_KEYS = { MouseYawSensitivity: 'sensX', MousePitchSensitivity: 'sensY', MouseSensitivityMultiplierUnit: 'mult', DefaultFOV: 'fov', ADSMouseMultiplierUnit: 'adsMult',
@@ -165,8 +187,10 @@ function parseIni(text) {
 console.assert(JSON.stringify(parseIni('[INPUT]\r\nMouseYawSensitivity=6\nADSMouseSensitivity1xHalf=59\n;x=1\nDefaultFOV=87.000000')) === '{"sensX":6,"fov":87,"ads15":59}', 'ini parse');
 const cfg = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('r6aim.cfg') || '{}'));
 const best = JSON.parse(localStorage.getItem('r6aim.best') || '{}');
+const hist = JSON.parse(localStorage.getItem('r6aim.hist') || '{}');
 const $ = id => document.getElementById(id);
-const fmt = (n, d = 0) => n.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmt = (n, d = 0) => (+n.toFixed(d) || 0).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d }); // || 0 turns -0 into 0
+console.assert(fmt(-0.2) === '0' && fmt(1.234, 1) === '1,2', 'fmt');
 const scopeName = () => document.querySelector('[data-scope=' + scope + ']').textContent;
 
 for (const k of Object.keys(DEFAULTS)) {
@@ -226,10 +250,12 @@ function showInfo() {
 function showBest() {
   document.querySelectorAll('[data-mode]').forEach(b => {
     const v = best[b.dataset.mode + '@' + scope];
-    b.querySelector('.best').textContent = v == null ? '–' : `Best ${v}${b.dataset.mode === 'track' ? ' %' : ''}`;
+    b.querySelector('.best').textContent = v == null ? '–' : `Best ${v}${UNIT[b.dataset.mode] || ''}`;
   });
 }
-showInfo(); showBest();
+showInfo();
+$('xcolor').value = localStorage.getItem('r6aim.xcolor') || '#ffffff';
+$('xcolor').addEventListener('input', () => localStorage.setItem('r6aim.xcolor', $('xcolor').value));
 
 // ---------- 3D ----------
 const cv = $('c'), ctx = cv.getContext('2d');
@@ -254,19 +280,24 @@ function project(ty, tp, radius) {
 const vfov = () => 2 * Math.atan(Math.tan(cfg.fov * RAD / 2) / zoom()) / RAD;
 
 // ---------- Game ----------
-const MODES = {
-  // Angles and sizes are divided by zoom so a scope round looks the same on screen but needs scope-sized mouse moves.
-  grid:  { size: 0.45, count: 3, spawn: z => [rnd(-14, 14) / z, rnd(-8, 8) / z] },
-  flick: { size: 0.3,  count: 1, spawn: z => { let y, p; do { y = rnd(-45, 45) / z; p = rnd(-12, 12) / z; } while (Math.hypot(y - yaw, p - pitch) < 15 / z); return [y, p]; } },
-  track: { size: 0.4,  count: 1, spawn: () => [0, 0] },
-};
-const ROUND = 30;
 const rnd = (a, b) => a + Math.random() * (b - a);
-const size = () => MODES[game.mode].size / zoom();
-let game = null;
+// Re-roll until the new target is a real flick away from the current aim.
+function far(z, f) { let a; do a = f(); while (Math.hypot(a[0] - yaw, a[1] - pitch) < 15 / z); return a; }
+// Angles and sizes are divided by zoom so a scope round looks the same on screen but needs scope-sized mouse moves.
+const MODES = {
+  grid:  { name: 'Gridshot', size: 0.45, count: 3, spawn: z => [rnd(-14, 14) / z, rnd(-8, 8) / z] },
+  flick: { name: 'Flick',    size: 0.3,  count: 1, timed: true, spawn: z => far(z, () => [rnd(-45, 45) / z, rnd(-12, 12) / z]) },
+  head:  { name: 'Kopfhöhe', size: 0.22, count: 1, timed: true, spawn: z => far(z, () => [rnd(-50, 50) / z, rnd(-0.4, 0.4) / z]) },
+  track: { name: 'Tracking', size: 0.4,  count: 1, spawn: () => [0, 0] },
+  peek:  { name: 'Peek',     size: 0.3,  count: 0, lower: true },
+};
+const PEEK_OUT = 150, PEEK_HOLD = 700; // ms to slide out, ms visible before it hides again
+const size = () => MODES[game.mode].size / zoom() * cfg.tsize / 100;
+const sizeDeg = () => Math.atan(size() / DIST) / RAD;
+let game = null, playlist = null;
 
 function start(mode) {
-  game = { mode, targets: [], hits: 0, shots: 0, t0: performance.now(), onT: 0, totT: 0, flickErr: [], vel: 0, nextTurn: 0, wasOn: false };
+  game = { mode, targets: [], hits: 0, shots: 0, t0: performance.now(), onT: 0, totT: 0, flickErr: [], ttk: [], xy: [], vel: 0, nextTurn: 0, wasOn: false, peek: null, peeks: 0 };
   yaw = 0; pitch = 0;
   for (let i = 0; i < MODES[mode].count; i++) spawn();
   $('menu').classList.add('hidden');
@@ -274,46 +305,114 @@ function start(mode) {
 }
 function spawn() {
   const [y, p] = MODES[game.mode].spawn(zoom());
-  game.targets.push({ y, p, sy: yaw, sp: pitch, shot: false });
+  game.targets.push({ y, p, sy: yaw, sp: pitch, shot: false, born: performance.now() });
 }
 function hitIndex() {
   return game.targets.findIndex(t => { const s = project(t.y, t.p, size()); return s && Math.hypot(s.x - W / 2, s.y - H / 2) <= s.r; });
 }
+// Peek: a wall edge appears, after a random wait a target slides out from behind it and hides again.
+function peekStep(now) {
+  const P = game.peek, r = sizeDeg();
+  if (!P || now > P.until) {
+    game.peek = { E: rnd(-25, 25) / zoom(), dir: Math.random() < .5 ? -1 : 1, start: now + rnd(700, 1600), until: Infinity, shown: false };
+    game.targets = [];
+    return;
+  }
+  if (now >= P.start && !P.shown) { P.shown = true; game.peeks++; game.targets = [{ y: P.E, p: 0, born: now }]; P.until = now + PEEK_OUT + PEEK_HOLD; }
+  const t = game.targets[0];
+  if (t) t.y = P.E + P.dir * r * (2.4 * Math.min(1, (now - P.start) / PEEK_OUT) - 1);
+}
+function drawWall() {
+  const P = game.peek; if (!P) return;
+  const s = project(P.E, pitch, 0); if (!s) return;
+  // shortcut: wall is drawn as a screen-space band from its edge, so it does not tilt with pitch; fine for the small pitch range used.
+  ctx.fillStyle = '#232325';
+  if (P.dir > 0) ctx.fillRect(0, 0, s.x, H); else ctx.fillRect(s.x, 0, W - s.x, H);
+  ctx.fillStyle = 'rgba(237,237,237,.14)'; ctx.fillRect(s.x - devicePixelRatio / 2, 0, devicePixelRatio, H);
+}
+
+const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+function scoreOf(g) {
+  if (g.mode === 'track') return Math.round(g.onT / Math.max(g.totT, 1e-9) * 100);
+  if (g.mode === 'peek') return g.ttk.length ? Math.round(avg(g.ttk)) : null;
+  return g.hits;
+}
+// Shot map: each shot relative to the nearest target, in target radii (x right, y down).
+function shotMap(xy) {
+  const R = 28, C = 60, dots = xy.map(([x, y]) => `<circle cx="${(C + Math.max(-2, Math.min(2, x)) * R).toFixed(1)}" cy="${(C + Math.max(-2, Math.min(2, y)) * R).toFixed(1)}" r="2.5" fill="${Math.hypot(x, y) <= 1 ? '#ededed' : '#e5484d'}"/>`).join('');
+  return `<svg width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Trefferbild"><circle cx="60" cy="60" r="${R}" fill="#232325" stroke="rgba(237,237,237,.14)"/><circle cx="60" cy="60" r="${R * 2}" fill="none" stroke="rgba(237,237,237,.08)"/><path d="M60 0v120M0 60h120" stroke="rgba(237,237,237,.08)"/>${dots}</svg>`;
+}
+function biasNote(xy) {
+  const mx = avg(xy.map(a => a[0])), my = avg(xy.map(a => a[1])), parts = [];
+  if (Math.abs(mx) > 0.25) parts.push(mx > 0 ? 'rechts' : 'links');
+  if (Math.abs(my) > 0.25) parts.push(my > 0 ? 'unterhalb' : 'oberhalb');
+  return parts.length ? `Deine Schüsse liegen im Schnitt ${parts.join(' und ')} der Mitte` : 'Deine Schüsse liegen im Schnitt mittig';
+}
+console.assert(biasNote([[0.5, 0.5], [0.5, 0.4]]) === 'Deine Schüsse liegen im Schnitt rechts und unterhalb der Mitte', 'bias note');
+function historyChart(list, lower, unit) {
+  const pts = list.slice(-30), Wd = 560, Hd = 96, P = 8;
+  if (pts.length < 2) return `<div class="muted">Verlauf erscheint ab der zweiten Runde</div>`;
+  const vs = pts.map(p => p.s), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+  const X = i => P + i * (Wd - 2 * P) / (pts.length - 1), Y = v => Hd - P - (v - lo) / span * (Hd - 2 * P);
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(p.s).toFixed(1)}`).join('');
+  const li = pts.length - 1;
+  return `<div class="hist"><div class="muted">Verlauf · ${pts.length} Runden${lower ? ' · weniger ist besser' : ''}</div>
+    <div class="chart"><svg viewBox="0 0 ${Wd} ${Hd}" width="100%" role="img" aria-label="Verlauf">
+      <path d="M${P} ${P}H${Wd - P}M${P} ${Hd - P}H${Wd - P}" stroke="rgba(237,237,237,.08)"/>
+      <path d="${d}" fill="none" stroke="#a1a1a6" stroke-width="1.5" stroke-linejoin="round"/>
+      <circle cx="${X(li)}" cy="${Y(pts[li].s)}" r="4" fill="#f0b429"/></svg>
+      <span class="mono muted">${hi}${unit}</span><span class="mono muted">${lo}${unit}</span></div></div>`;
+}
+
 function end(aborted) {
   if (!game) return;
   const g = game; game = null;
   if (document.pointerLockElement) document.exitPointerLock();
   $('menu').classList.remove('hidden');
   const r = $('result');
-  if (aborted) { r.classList.remove('show'); return; }
+  if (aborted) { r.classList.remove('show'); playlist = null; return; }
   sfx.end();
-  const acc = g.shots ? Math.round(g.hits / g.shots * 100) : 0;
-  const name = { grid: 'Gridshot', flick: 'Flick', track: 'Tracking' }[g.mode];
+  const M = MODES[g.mode], unit = UNIT[g.mode] || '', score = scoreOf(g);
   const bk = g.mode + '@' + scope, prev = best[bk];
-  let score, unit, stats, note = '';
-  if (g.mode === 'track') {
-    score = Math.round(g.onT / Math.max(g.totT, 1e-9) * 100); unit = '% auf dem Ziel'; stats = [];
-  } else {
-    score = g.hits; unit = 'Treffer';
-    stats = [`Genauigkeit <b>${acc} %</b>`, `<b>${fmt(g.hits / ROUND, 2)}</b> Treffer/s`];
+  const stats = [];
+  let note = '';
+  if (g.mode === 'peek') stats.push(`Treffer <b>${g.ttk.length}/${g.peeks}</b>`);
+  else if (g.mode !== 'track') stats.push(`Genauigkeit <b>${g.shots ? Math.round(g.hits / g.shots * 100) : 0} %</b>`, `<b>${fmt(g.hits / cfg.round, 2)}</b> Treffer/s`);
+  if (M.timed && g.ttk.length) stats.push(`<b>${fmt(avg(g.ttk))}</b> ms pro Ziel`);
+  if (M.timed && g.flickErr.length >= 5) {
+    const e = avg(g.flickErr) * 100;
+    note = e > 4 ? `Du <b>overshootest</b> im Schnitt um ${fmt(e)} %. Früher abbremsen oder Sens leicht runter`
+      : e < -4 ? `Du <b>undershootest</b> im Schnitt um ${fmt(-e)} %. Weiter durchziehen oder Sens leicht hoch`
+      : `Deine Flick-Weite passt, Abweichung ${fmt(e)} %`;
   }
-  if (g.mode === 'flick' && g.flickErr.length >= 5) {
-    const avg = g.flickErr.reduce((a, b) => a + b, 0) / g.flickErr.length * 100;
-    note = avg > 4 ? `Du <b>overshootest</b> im Schnitt um ${fmt(avg)} %. Früher abbremsen oder Sens leicht runter`
-      : avg < -4 ? `Du <b>undershootest</b> im Schnitt um ${fmt(-avg)} %. Weiter durchziehen oder Sens leicht hoch`
-      : `Deine Flick-Weite passt, Abweichung ${fmt(avg)} %`;
+  if (score != null) {
+    (hist[bk] ||= []).push({ t: Date.now(), s: score, round: cfg.round });
+    localStorage.setItem('r6aim.hist', JSON.stringify(hist));
+    if (prev == null || (M.lower ? score < prev : score > prev)) {
+      best[bk] = score; localStorage.setItem('r6aim.best', JSON.stringify(best)); showBest();
+      stats.push(`<span class="new">Neuer Bestwert${prev == null ? '' : ` · vorher ${prev}${unit}`}</span>`);
+    } else stats.push(`<b>${score - prev > 0 ? '+' : ''}${fmt(score - prev)}${unit}</b> vs Bestwert ${prev}${unit}`);
   }
-  if (prev == null || score > prev) {
-    best[bk] = score; localStorage.setItem('r6aim.best', JSON.stringify(best)); showBest();
-    stats.push(`<span class="new">Neuer Bestwert${prev == null ? '' : ` · vorher ${prev}`}</span>`);
-  } else stats.push(`<b>${fmt(score - prev)}</b> vs Bestwert ${prev}`);
-  r.innerHTML = `<div class="muted">Letzte Runde · ${name} · ${scopeName()}</div>
-    <div class="figure"><span class="n">${score}</span><span class="u">${unit}</span></div>
-    <div class="stats">${stats.map(x => `<span>${x}</span>`).join('')}</div>${note ? `<p class="note">${note}</p>` : ''}`;
+  const map = g.xy.length >= 5 ? `<div class="map">${shotMap(g.xy)}<div class="muted">${biasNote(g.xy)}</div></div>` : '';
+  let next = '';
+  if (playlist) {
+    playlist.res.push(`${M.name} <b>${score ?? '–'}${score == null ? '' : unit}</b>`);
+    playlist.i++;
+    if (playlist.i < playlist.list.length) {
+      const nm = playlist.list[playlist.i];
+      next = `<button class="primary" onclick="start('${nm}')">Weiter mit ${MODES[nm].name} · ${playlist.i + 1}/${playlist.list.length}</button>`;
+    } else { next = `<div class="stats">Warm-up fertig · ${playlist.res.map(x => `<span>${x}</span>`).join('')}</div>`; playlist = null; }
+  }
+  r.innerHTML = `<div class="top"><div class="sum"><div class="muted">Letzte Runde · ${M.name} · ${scopeName()}</div>
+    <div class="figure"><span class="n">${score ?? '–'}</span><span class="u">${{ track: '% auf dem Ziel', peek: 'ms Reaktionszeit' }[g.mode] || 'Treffer'}</span></div>
+    <div class="stats">${stats.map(x => `<span>${x}</span>`).join('')}</div>${note ? `<p class="note">${note}</p>` : ''}</div>${map}</div>
+    ${historyChart(hist[bk] || [], M.lower, unit)}${next}`;
   r.classList.add('show');
+  r.querySelector('.primary')?.focus();
 }
 
 document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => start(b.dataset.mode)));
+$('warmup').addEventListener('click', () => { playlist = { list: ['grid', 'flick', 'track'], i: 0, res: [] }; start('grid'); });
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && game) end(true); });
 document.addEventListener('pointerlockerror', () => { if (game) { end(true); alert('Maus konnte nicht gefangen werden. Bitte nochmal klicken.'); } });
 
@@ -324,16 +423,26 @@ document.addEventListener('mousemove', e => {
 });
 document.addEventListener('mousedown', e => {
   if (!game || !document.pointerLockElement || e.button !== 0 || game.mode === 'track') return;
+  const now = performance.now();
   game.shots++;
-  const i = hitIndex();
-  if (game.mode === 'flick') {
+  let i = hitIndex();
+  if (game.mode === 'peek' && (yaw - game.peek?.E) * game.peek?.dir <= 0) i = -1; // shot into the wall
+  // Shot map: offset to the nearest target, only when the shot was aimed at it (within 2 radii).
+  let near = null;
+  for (const t of game.targets) { const s = project(t.y, t.p, size()); if (s && (!near || Math.hypot(s.x - W / 2, s.y - H / 2) < Math.hypot(near.x - W / 2, near.y - H / 2))) near = s; }
+  if (near && Math.hypot(near.x - W / 2, near.y - H / 2) <= 2 * near.r) game.xy.push([(W / 2 - near.x) / near.r, (H / 2 - near.y) / near.r]);
+  if (MODES[game.mode].timed) {
     // Error along the flick direction, relative to flick length: >0 overshoot, <0 undershoot. First shot per target only.
     const t = game.targets[0];
     const dy = t.y - t.sy, dp = t.p - t.sp, L = Math.hypot(dy, dp);
     if (!t.shot && L > 5 / zoom()) game.flickErr.push((((yaw - t.sy) * dy + (pitch - t.sp) * dp) / L - L) / L);
     t.shot = true;
   }
-  if (i >= 0) { game.hits++; game.targets.splice(i, 1); spawn(); sfx.hit(); } else sfx.miss();
+  if (i < 0) return sfx.miss();
+  game.hits++; sfx.hit();
+  const t = game.targets.splice(i, 1)[0];
+  if (MODES[game.mode].timed || game.mode === 'peek') game.ttk.push(now - t.born);
+  if (game.mode === 'peek') game.peek.until = now + 250; else spawn();
 });
 
 let last = performance.now();
@@ -350,7 +459,8 @@ function frame(now) {
     }
 
   if (game) {
-    const left = ROUND - (now - game.t0) / 1000;
+    const left = cfg.round - (now - game.t0) / 1000;
+    if (game.mode === 'peek') peekStep(now);
     if (game.mode === 'track') {
       const t = game.targets[0];
       if (now > game.nextTurn) { game.vel = rnd(25, 60) / z * (Math.random() < 0.5 ? -1 : 1); game.nextTurn = now + rnd(400, 1400); }
@@ -371,19 +481,20 @@ function frame(now) {
       gr.addColorStop(0, hi); gr.addColorStop(.45, mid); gr.addColorStop(1, lo);
       ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 7); ctx.fill();
     }
+    if (game.mode === 'peek') drawWall(); // drawn over the target so it hides behind the edge
     if (z > 1) { // scope: darken everything outside a round lens
       ctx.fillStyle = 'rgba(8,8,9,.9)'; ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(W / 2, H / 2, H * 0.46, 0, 7); ctx.fill('evenodd');
       ctx.strokeStyle = 'rgba(237,237,237,.14)'; ctx.lineWidth = devicePixelRatio; ctx.beginPath(); ctx.arc(W / 2, H / 2, H * 0.46, 0, 7); ctx.stroke();
     }
-    $('hud').textContent = `${scopeName()}    ${fmt(Math.max(0, left), 1)} s    ` + (game.mode === 'track'
-      ? `${Math.round(game.onT / Math.max(game.totT, 1e-9) * 100)} % auf Ziel` : `${game.hits} Treffer`);
-    // Crosshair
+    const live = { track: `${Math.round(game.onT / Math.max(game.totT, 1e-9) * 100)} % auf Ziel`,
+      peek: `${game.ttk.length}/${game.peeks} Treffer` + (game.ttk.length ? `    Ø ${fmt(avg(game.ttk))} ms` : '') }[game.mode] || `${game.hits} Treffer`;
+    $('hud').textContent = `${scopeName()}    ${fmt(Math.max(0, left), 1)} s    ${live}`;
     // Four lines with a gap and a dark outline, so it stays visible on top of a target.
-    const d = devicePixelRatio, g0 = 3 * d, g1 = 9 * d, cx = W / 2, cy = H / 2;
+    const d = devicePixelRatio, g1 = cfg.xsize * d, g0 = Math.max(2, g1 / 3), cx = W / 2, cy = H / 2;
     ctx.beginPath();
     for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(cx + x * g0, cy + y * g0); ctx.lineTo(cx + x * g1, cy + y * g1); }
     ctx.lineCap = 'square'; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3 * d; ctx.stroke();
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = d; ctx.stroke();
+    ctx.strokeStyle = $('xcolor').value; ctx.lineWidth = d; ctx.stroke();
     if (left <= 0) end(false);
   } else $('hud').textContent = '';
   requestAnimationFrame(frame);
