@@ -6,7 +6,7 @@ Eigenständiger Aim Trainer mit **1:1-Sensitivity aus Rainbow Six Siege**. Keine
 
 1. [**R6.Aim.Trainer.exe herunterladen**](https://github.com/nnordmann/r6-aim-trainer/raw/main/R6.Aim.Trainer.exe)
 2. Doppelklicken. Windows SmartScreen meckert evtl. („Unbekannter Herausgeber") → „Weitere Informationen" → „Trotzdem ausführen".
-3. Deine R6-Werte eintragen, Modus anklicken, los.
+3. **GameSettings.ini importieren** klicken (`Dokumente\My Games\Rainbow Six - Siege\<ID>\GameSettings.ini`) – oder Werte von Hand eintragen. Modus anklicken, los.
 
 Ohne exe geht's auch: `index.html` direkt im Browser öffnen.
 
@@ -36,7 +36,7 @@ Formel: `Grad pro Maus-Count = Sens × Multiplier × 0.2864789`. Die cm/360-Anze
 
 ## Visier (ADS)
 
-Wie in R6 trägst du für 1.0x, 2.5x, 3.5x, 5.0x und 12.0x je eine ADS-Sens ein (Standard 50) und wählst vor der Runde, womit du spielst: Hüfte oder ein Visier. Im Visier wird das Sichtfeld entsprechend gezoomt und die Ziele liegen näher beieinander – du trainierst also genau die Mausbewegung für dieses Visier. Bestwerte werden pro Visier gespeichert.
+Wie in R6 gibt es für 1.0x, 1.5x, 2.0x, 2.5x, 3.0x, 4.0x, 5.0x und 12.0x je eine ADS-Sens (Standard 50, wird mit importiert) und wählst vor der Runde, womit du spielst: Hüfte oder ein Visier. Im Visier wird das Sichtfeld entsprechend gezoomt und die Ziele liegen näher beieinander – du trainierst also genau die Mausbewegung für dieses Visier. Bestwerte werden pro Visier gespeichert.
 
 Annahme: ADS 50 = gleiches Gefühl wie Hüfte relativ zum Zoom. Wenn es sich anders anfühlt als im Spiel, ADS-Wert anpassen.
 

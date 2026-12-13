@@ -29,7 +29,7 @@
   .scopes { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
   .scopes button { padding: 7px 12px; text-align: center; }
   .scopes button[aria-pressed=true] { background: #f0b429; color: #111; border-color: #f0b429; }
-  .grid5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .grid5 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .row { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 13px; color: #b5bcc6; }
   .row label { flex-direction: row; align-items: center; }
   #hud { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); font-variant-numeric: tabular-nums; color: #b5bcc6; pointer-events: none; }
@@ -43,6 +43,8 @@
     <h1>R6 Aim Trainer</h1>
     <p class="sub">Trag deine Werte aus Rainbow Six Siege ein – das Umdrehen fühlt sich dann 1:1 wie im Spiel an.</p>
     <div id="result"></div>
+    <div style="margin-bottom:16px"><button type="button" style="width:100%" onclick="$('ini').click()"><b>GameSettings.ini importieren</b><small>Liegt unter Dokumente\My Games\Rainbow Six - Siege\&lt;ID&gt;\GameSettings.ini – übernimmt Sens, FOV und alle ADS-Werte</small></button>
+      <input id="ini" type="file" accept=".ini" hidden></div>
     <fieldset>
       <legend>Deine R6-Einstellungen</legend>
       <div class="grid">
@@ -57,17 +59,20 @@
     <fieldset>
       <legend>Womit spielst du? (ADS-Sens wie in R6, Standard 50)</legend>
       <div class="scopes">
-        <button data-scope="hip">Hüfte</button><button data-scope="ads1">1.0x</button><button data-scope="ads25">2.5x</button>
-        <button data-scope="ads35">3.5x</button><button data-scope="ads5">5.0x</button><button data-scope="ads12">12.0x</button>
+        <button data-scope="hip">Hüfte</button><button data-scope="ads1">1.0x</button><button data-scope="ads15">1.5x</button><button data-scope="ads2">2.0x</button>
+        <button data-scope="ads25">2.5x</button><button data-scope="ads3">3.0x</button><button data-scope="ads4">4.0x</button><button data-scope="ads5">5.0x</button><button data-scope="ads12">12.0x</button>
       </div>
       <div class="grid5">
         <label>1.0x <input id="ads1" type="number" step="1" min="1" max="200"></label>
+        <label>1.5x <input id="ads15" type="number" step="1" min="1" max="200"></label>
+        <label>2.0x <input id="ads2" type="number" step="1" min="1" max="200"></label>
         <label>2.5x <input id="ads25" type="number" step="1" min="1" max="200"></label>
-        <label>3.5x <input id="ads35" type="number" step="1" min="1" max="200"></label>
+        <label>3.0x <input id="ads3" type="number" step="1" min="1" max="200"></label>
+        <label>4.0x <input id="ads4" type="number" step="1" min="1" max="200"></label>
         <label>5.0x <input id="ads5" type="number" step="1" min="1" max="200"></label>
         <label>12.0x <input id="ads12" type="number" step="1" min="1" max="200"></label>
       </div>
-      <div class="row"><label><input id="sound" type="checkbox"> Sound</label></div>
+      <div class="row"><label>ADSMouseMultiplierUnit&nbsp;<input id="adsMult" type="number" step="0.001" min="0.001" style="width:90px"></label><label><input id="sound" type="checkbox"> Sound</label></div>
     </fieldset>
     <div class="modes">
       <button data-mode="grid"><b>Gridshot</b><small>3 Ziele, so schnell wie möglich</small><small class="best"></small></button>
@@ -85,8 +90,22 @@ const degPerCount = (sens, mult) => sens * mult * R6_YAW;
 const cmPer360 = (sens, mult, dpi) => 360 / degPerCount(sens, mult) / dpi * 2.54;
 console.assert(Math.abs(degPerCount(10, 0.02) - 0.0572958) < 1e-6, 'R6 yaw formula');
 
-const DEFAULTS = { sensX: 10, sensY: 10, fov: 84, dpi: 800, mult: 0.02, ads1: 50, ads25: 50, ads35: 50, ads5: 50, ads12: 50 };
-const SCOPES = { hip: 1, ads1: 1, ads25: 2.5, ads35: 3.5, ads5: 5, ads12: 12 };
+const DEFAULTS = { sensX: 10, sensY: 10, fov: 84, dpi: 800, mult: 0.02, adsMult: 0.02, ads1: 50, ads15: 50, ads2: 50, ads25: 50, ads3: 50, ads4: 50, ads5: 50, ads12: 50 };
+const SCOPES = { hip: 1, ads1: 1, ads15: 1.5, ads2: 2, ads25: 2.5, ads3: 3, ads4: 4, ads5: 5, ads12: 12 };
+// GameSettings.ini key -> our setting
+const INI_KEYS = { MouseYawSensitivity: 'sensX', MousePitchSensitivity: 'sensY', MouseSensitivityMultiplierUnit: 'mult', DefaultFOV: 'fov', ADSMouseMultiplierUnit: 'adsMult',
+  ADSMouseSensitivity1x: 'ads1', ADSMouseSensitivity1xHalf: 'ads15', ADSMouseSensitivity2x: 'ads2', ADSMouseSensitivity2xHalf: 'ads25',
+  ADSMouseSensitivity3x: 'ads3', ADSMouseSensitivity4x: 'ads4', ADSMouseSensitivity5x: 'ads5', ADSMouseSensitivity12x: 'ads12' };
+function parseIni(text) {
+  const ini = {};
+  for (const line of text.split(/\r?\n/)) { const m = line.match(/^\s*(\w+)\s*=\s*([-\d.]+)\s*$/); if (m) ini[m[1]] = parseFloat(m[2]); }
+  const out = {};
+  for (const [k, ours] of Object.entries(INI_KEYS)) if (ini[k] > 0) out[ours] = ini[k];
+  // Without per-scope ADS, R6 applies the global ADS value to every scope.
+  if (ini.ADSMouseUseSpecific === 0 && ini.ADSMouseSensitivityGlobal > 0) for (const k of Object.keys(SCOPES)) if (k !== 'hip') out[k] = ini.ADSMouseSensitivityGlobal;
+  return out;
+}
+console.assert(JSON.stringify(parseIni('[INPUT]\r\nMouseYawSensitivity=6\nADSMouseSensitivity1xHalf=59\n;x=1\nDefaultFOV=87.000000')) === '{"sensX":6,"fov":87,"ads15":59}', 'ini parse');
 const cfg = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('r6aim.cfg') || '{}'));
 const best = JSON.parse(localStorage.getItem('r6aim.best') || '{}');
 const $ = id => document.getElementById(id);
@@ -102,7 +121,7 @@ let scope = SCOPES[localStorage.getItem('r6aim.scope')] ? localStorage.getItem('
 // shortcut: 1.0x is treated as no magnification and ADS 50 as focal-length match (0% monitor distance) – approximates R6, check feel in-game.
 const zoom = () => SCOPES[scope];
 const adsScale = (ads, z) => ads / 50 / z;
-const sensScale = () => scope === 'hip' ? 1 : adsScale(cfg[scope], zoom());
+const sensScale = () => scope === 'hip' ? 1 : adsScale(cfg[scope], zoom()) * cfg.adsMult / cfg.mult;
 console.assert(adsScale(50, 5) === 0.2 && adsScale(100, 1) === 2, 'ADS scale');
 function pickScope(k) {
   scope = k; localStorage.setItem('r6aim.scope', k);
@@ -129,6 +148,18 @@ const sfx = {
   on: () => beep(620, 0.04, 'sine', 0.08),
   end: () => { beep(660, 0.15); setTimeout(() => beep(990, 0.3), 150); },
 };
+
+$('ini').addEventListener('change', async () => {
+  const f = $('ini').files[0]; if (!f) return;
+  const got = parseIni(await f.text());
+  const r = $('result');
+  if (!Object.keys(got).length) { r.innerHTML = 'In dieser Datei wurden keine R6-Maus-Einstellungen gefunden.'; r.classList.add('show'); return; }
+  Object.assign(cfg, got); localStorage.setItem('r6aim.cfg', JSON.stringify(cfg));
+  for (const k of Object.keys(DEFAULTS)) $(k).value = cfg[k];
+  showInfo();
+  r.innerHTML = `<b>Importiert:</b> Sens ${cfg.sensX}/${cfg.sensY} · FOV ${cfg.fov} · ADS ${['ads1','ads15','ads2','ads25','ads3','ads4','ads5','ads12'].map(k => cfg[k]).join(' / ')}`;
+  r.classList.add('show'); $('ini').value = '';
+});
 
 function showInfo() {
   $('info').textContent = `${cmPer360(cfg.sensX, cfg.mult, cfg.dpi).toFixed(1)} cm für eine 360°-Drehung · ${degPerCount(cfg.sensX, cfg.mult).toFixed(5)}°/Count`;
