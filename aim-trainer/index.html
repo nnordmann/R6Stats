@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>R6 Aim Trainer</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d0f12; color: #e6e6e6; font: 15px/1.4 system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #menu { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8,10,12,.85); }
+  #menu.hidden { display: none; }
+  .panel { width: 560px; max-width: 92vw; background: #16191e; border: 1px solid #2a2f36; border-radius: 10px; padding: 24px; }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  .sub { color: #8b939e; margin: 0 0 18px; }
+  fieldset { border: 1px solid #2a2f36; border-radius: 8px; margin: 0 0 16px; padding: 12px 14px; }
+  legend { color: #8b939e; padding: 0 6px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b5bcc6; }
+  input { background: #0d0f12; border: 1px solid #2a2f36; color: #fff; border-radius: 6px; padding: 7px 9px; font: inherit; }
+  input:focus { outline: 2px solid #f0b429; border-color: transparent; }
+  #info { font-size: 13px; color: #8b939e; margin-top: 10px; }
+  .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  button { display: flex; flex-direction: column; justify-content: flex-start; gap: 2px; background: #22272e; color: #e6e6e6; border: 1px solid #333a43; border-radius: 8px; padding: 12px 8px; font: inherit; cursor: pointer; text-align: left; }
+  button:hover, button:focus-visible { border-color: #f0b429; outline: none; }
+  button b { display: block; margin-bottom: 2px; }
+  button small { color: #8b939e; }
+  button .best { color: #f0b429; }
+  #result { margin-bottom: 16px; padding: 12px 14px; border-radius: 8px; background: #1d2228; display: none; }
+  #result.show { display: block; }
+  #hud { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); font-variant-numeric: tabular-nums; color: #b5bcc6; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"></div>
+<div id="menu">
+  <div class="panel">
+    <h1>R6 Aim Trainer</h1>
+    <p class="sub">Trag deine Werte aus Rainbow Six Siege ein – das Umdrehen fühlt sich dann 1:1 wie im Spiel an.</p>
+    <div id="result"></div>
+    <fieldset>
+      <legend>Deine R6-Einstellungen</legend>
+      <div class="grid">
+        <label>Sensitivity horizontal <input id="sensX" type="number" step="1" min="1" max="100"></label>
+        <label>Sensitivity vertikal <input id="sensY" type="number" step="1" min="1" max="100"></label>
+        <label>Field of View (R6-Wert) <input id="fov" type="number" step="1" min="60" max="90"></label>
+        <label>Maus-DPI <input id="dpi" type="number" step="50" min="100" max="32000"></label>
+        <label>MouseSensitivityMultiplierUnit <input id="mult" type="number" step="0.001" min="0.001"></label>
+      </div>
+      <div id="info"></div>
+    </fieldset>
+    <div class="modes">
+      <button data-mode="grid"><b>Gridshot</b><small>3 Ziele, so schnell wie möglich</small><small class="best"></small></button>
+      <button data-mode="flick"><b>Flick</b><small>Weite Flicks + Over/Undershoot-Analyse</small><small class="best"></small></button>
+      <button data-mode="track"><b>Tracking</b><small>Fahrendem Ziel folgen</small><small class="best"></small></button>
+    </div>
+    <p class="sub" style="margin:14px 0 0">Runde dauert 30 s · <b>Esc</b> bricht ab · Die Maus wird während der Runde gefangen.</p>
+  </div>
+</div>
+<script>
+'use strict';
+// R6 Siege: degrees per mouse count = sens * MouseSensitivityMultiplierUnit * 0.2864789 (= 0.00572958 per sens at default 0.02)
+const R6_YAW = 0.28647889756541;
+const degPerCount = (sens, mult) => sens * mult * R6_YAW;
+const cmPer360 = (sens, mult, dpi) => 360 / degPerCount(sens, mult) / dpi * 2.54;
+console.assert(Math.abs(degPerCount(10, 0.02) - 0.0572958) < 1e-6, 'R6 yaw formula');
+
+const DEFAULTS = { sensX: 10, sensY: 10, fov: 84, dpi: 800, mult: 0.02 };
+const cfg = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('r6aim.cfg') || '{}'));
+const best = JSON.parse(localStorage.getItem('r6aim.best') || '{}');
+const $ = id => document.getElementById(id);
+
+for (const k of Object.keys(DEFAULTS)) {
+  $(k).value = cfg[k];
+  $(k).addEventListener('input', () => {
+    const v = parseFloat($(k).value);
+    if (v > 0) { cfg[k] = v; localStorage.setItem('r6aim.cfg', JSON.stringify(cfg)); showInfo(); }
+  });
+}
+function showInfo() {
+  $('info').textContent = `${cmPer360(cfg.sensX, cfg.mult, cfg.dpi).toFixed(1)} cm für eine 360°-Drehung · ${degPerCount(cfg.sensX, cfg.mult).toFixed(5)}°/Count`;
+}
+function showBest() {
+  document.querySelectorAll('[data-mode]').forEach(b => {
+    const v = best[b.dataset.mode];
+    b.querySelector('.best').textContent = v == null ? '' : `Bestwert: ${v}${b.dataset.mode === 'track' ? ' %' : ''}`;
+  });
+}
+showInfo(); showBest();
+
+// ---------- 3D ----------
+const cv = $('c'), ctx = cv.getContext('2d');
+let W, H;
+function resize() { W = cv.width = innerWidth * devicePixelRatio; H = cv.height = innerHeight * devicePixelRatio; }
+addEventListener('resize', resize); resize();
+
+const RAD = Math.PI / 180, DIST = 10;
+let yaw = 0, pitch = 0; // degrees
+
+// Project a direction (yaw/pitch in degrees) at DIST onto screen; null if behind camera.
+function project(ty, tp, radius) {
+  const px = Math.sin(ty * RAD) * Math.cos(tp * RAD) * DIST, py = Math.sin(tp * RAD) * DIST, pz = Math.cos(ty * RAD) * Math.cos(tp * RAD) * DIST;
+  const cy = Math.cos(yaw * RAD), sy = Math.sin(yaw * RAD), cp = Math.cos(pitch * RAD), sp = Math.sin(pitch * RAD);
+  const x1 = px * cy - pz * sy, z1 = px * sy + pz * cy;
+  const y2 = py * cp - z1 * sp, z2 = py * sp + z1 * cp;
+  if (z2 < 0.1) return null;
+  const f = (H / 2) / Math.tan(vfov() * RAD / 2);
+  return { x: W / 2 + x1 * f / z2, y: H / 2 - y2 * f / z2, r: radius * f / z2 };
+}
+// R6's FOV slider is vertical FOV at 16:9; keep that vertical value on any screen.
+const vfov = () => cfg.fov;
+
+// ---------- Game ----------
+const MODES = {
+  grid:  { size: 0.45, count: 3, spawn: () => [rnd(-14, 14), rnd(-8, 8)] },
+  flick: { size: 0.3,  count: 1, spawn: () => { let y, p; do { y = rnd(-45, 45); p = rnd(-12, 12); } while (Math.hypot(y - yaw, p - pitch) < 15); return [y, p]; } },
+  track: { size: 0.4,  count: 1, spawn: () => [0, 0] },
+};
+const ROUND = 30;
+const rnd = (a, b) => a + Math.random() * (b - a);
+let game = null;
+
+function start(mode) {
+  game = { mode, targets: [], hits: 0, shots: 0, t0: performance.now(), onT: 0, totT: 0, flickErr: [], vel: 0, nextTurn: 0 };
+  yaw = 0; pitch = 0;
+  for (let i = 0; i < MODES[mode].count; i++) spawn();
+  $('menu').classList.add('hidden');
+  cv.requestPointerLock({ unadjustedMovement: true })?.catch?.(() => cv.requestPointerLock());
+}
+function spawn() {
+  const [y, p] = MODES[game.mode].spawn();
+  game.targets.push({ y, p, sy: yaw, sp: pitch, shot: false });
+}
+function hitIndex() {
+  return game.targets.findIndex(t => { const s = project(t.y, t.p, MODES[game.mode].size); return s && Math.hypot(s.x - W / 2, s.y - H / 2) <= s.r; });
+}
+function end(aborted) {
+  if (!game) return;
+  const g = game; game = null;
+  if (document.pointerLockElement) document.exitPointerLock();
+  $('menu').classList.remove('hidden');
+  const r = $('result');
+  if (aborted) { r.classList.remove('show'); return; }
+  const acc = g.shots ? Math.round(g.hits / g.shots * 100) : 0;
+  let score, text;
+  if (g.mode === 'track') {
+    score = Math.round(g.onT / Math.max(g.totT, 1e-9) * 100);
+    text = `<b>Tracking:</b> ${score} % der Zeit auf dem Ziel.`;
+  } else {
+    score = g.hits;
+    text = `<b>${g.mode === 'grid' ? 'Gridshot' : 'Flick'}:</b> ${g.hits} Treffer · ${acc} % Genauigkeit · ${(g.hits / ROUND).toFixed(2)} Treffer/s`;
+  }
+  if (g.mode === 'flick' && g.flickErr.length >= 5) {
+    const avg = g.flickErr.reduce((a, b) => a + b, 0) / g.flickErr.length * 100;
+    text += '<br>' + (avg > 4 ? `Du <b>overshootest</b> im Schnitt um ${avg.toFixed(0)} %. Ruhiger abbremsen – oder Sens leicht runter.`
+      : avg < -4 ? `Du <b>undershootest</b> im Schnitt um ${(-avg).toFixed(0)} %. Mutiger durchziehen – oder Sens leicht hoch.`
+      : `Deine Flick-Weite passt (Abweichung ${avg.toFixed(0)} %). Sens fühlt sich für dich richtig an.`);
+  }
+  if (best[g.mode] == null || score > best[g.mode]) { best[g.mode] = score; localStorage.setItem('r6aim.best', JSON.stringify(best)); text += '<br><b style="color:#f0b429">Neuer Bestwert!</b>'; showBest(); }
+  r.innerHTML = text; r.classList.add('show');
+}
+
+document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => start(b.dataset.mode)));
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && game) end(true); });
+document.addEventListener('pointerlockerror', () => { if (game) { end(true); alert('Maus konnte nicht gefangen werden. Bitte nochmal klicken.'); } });
+
+document.addEventListener('mousemove', e => {
+  if (!game || !document.pointerLockElement) return;
+  yaw += e.movementX * degPerCount(cfg.sensX, cfg.mult);
+  pitch = Math.max(-89, Math.min(89, pitch - e.movementY * degPerCount(cfg.sensY, cfg.mult)));
+});
+document.addEventListener('mousedown', e => {
+  if (!game || !document.pointerLockElement || e.button !== 0 || game.mode === 'track') return;
+  game.shots++;
+  const i = hitIndex();
+  if (game.mode === 'flick') {
+    // Error along the flick direction, relative to flick length: >0 overshoot, <0 undershoot. First shot per target only.
+    const t = game.targets[0];
+    const dy = t.y - t.sy, dp = t.p - t.sp, L = Math.hypot(dy, dp);
+    if (!t.shot && L > 5) game.flickErr.push((((yaw - t.sy) * dy + (pitch - t.sp) * dp) / L - L) / L);
+    t.shot = true;
+  }
+  if (i >= 0) { game.hits++; game.targets.splice(i, 1); spawn(); }
+});
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.1); last = now;
+  ctx.fillStyle = '#0d0f12'; ctx.fillRect(0, 0, W, H);
+
+  // Reference dots every 10° so turning is visible.
+  ctx.fillStyle = '#2a3038';
+  for (let y = -180; y < 180; y += 10) for (let p = -80; p <= 80; p += 10) {
+    const s = project(y, p, 0.04); if (s) { ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(s.r, 1), 0, 7); ctx.fill(); }
+  }
+
+  if (game) {
+    const left = ROUND - (now - game.t0) / 1000;
+    if (game.mode === 'track') {
+      const t = game.targets[0];
+      if (now > game.nextTurn) { game.vel = rnd(25, 60) * (Math.random() < 0.5 ? -1 : 1); game.nextTurn = now + rnd(400, 1400); }
+      if (Math.abs(t.y + game.vel * dt) > 35) game.vel = -game.vel;
+      t.y += game.vel * dt; t.p = Math.sin(now / 900) * 4;
+      game.totT += dt; if (hitIndex() === 0) game.onT += dt;
+    }
+    for (const [i, t] of game.targets.entries()) {
+      const s = project(t.y, t.p, MODES[game.mode].size); if (!s) continue;
+      const on = game.mode === 'track' && hitIndex() === i;
+      ctx.fillStyle = on ? '#3ddc84' : '#f0b429';
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 7); ctx.fill();
+    }
+    $('hud').textContent = game.mode === 'track'
+      ? `${Math.max(0, left).toFixed(1)} s · ${Math.round(game.onT / Math.max(game.totT, 1e-9) * 100)} % auf Ziel`
+      : `${Math.max(0, left).toFixed(1)} s · ${game.hits} Treffer`;
+    // Crosshair
+    const c = 6 * devicePixelRatio;
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = devicePixelRatio;
+    ctx.beginPath(); ctx.moveTo(W / 2 - c, H / 2); ctx.lineTo(W / 2 + c, H / 2); ctx.moveTo(W / 2, H / 2 - c); ctx.lineTo(W / 2, H / 2 + c); ctx.stroke();
+    if (left <= 0) end(false);
+  } else $('hud').textContent = '';
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
