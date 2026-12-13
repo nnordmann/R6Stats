@@ -1,12 +1,21 @@
 # R6 Aim Trainer
 
-Eigenständiger Aim Trainer mit **1:1-Sensitivity aus Rainbow Six Siege**. Eine einzige HTML-Datei, keine Installation, läuft offline.
+Eigenständiger Aim Trainer mit **1:1-Sensitivity aus Rainbow Six Siege**. Keine Installation, läuft offline.
 
 ## Starten (PC)
 
-1. Repo als ZIP runterladen (grüner Button „Code" → „Download ZIP") und entpacken.
-2. `index.html` doppelklicken → öffnet im Browser (Chrome/Edge empfohlen).
+1. [**R6.Aim.Trainer.exe herunterladen**](https://github.com/nnordmann/r6-aim-trainer/raw/main/R6.Aim.Trainer.exe)
+2. Doppelklicken. Windows SmartScreen meckert evtl. („Unbekannter Herausgeber") → „Weitere Informationen" → „Trotzdem ausführen".
 3. Deine R6-Werte eintragen, Modus anklicken, los.
+
+Ohne exe geht's auch: `index.html` direkt im Browser öffnen.
+
+## Selbst bauen
+
+```
+npm install
+npm run dist   # → dist/R6.Aim.Trainer.exe
+```
 
 ## Einstellungen
 
@@ -24,5 +33,15 @@ Formel: `Grad pro Maus-Count = Sens × Multiplier × 0.2864789`. Die cm/360-Anze
 - **Gridshot** – 3 Ziele gleichzeitig, möglichst viele Treffer in 30 s.
 - **Flick** – weite Flicks. Am Ende sagt dir die **Over/Undershoot-Analyse**, ob du über das Ziel hinausschießt oder zu kurz ziehst.
 - **Tracking** – einem Ziel mit wechselnder Richtung folgen, gemessen wird die Zeit auf dem Ziel.
+
+## Visier (ADS)
+
+Wie in R6 trägst du für 1.0x, 2.5x, 3.5x, 5.0x und 12.0x je eine ADS-Sens ein (Standard 50) und wählst vor der Runde, womit du spielst: Hüfte oder ein Visier. Im Visier wird das Sichtfeld entsprechend gezoomt und die Ziele liegen näher beieinander – du trainierst also genau die Mausbewegung für dieses Visier. Bestwerte werden pro Visier gespeichert.
+
+Annahme: ADS 50 = gleiches Gefühl wie Hüfte relativ zum Zoom. Wenn es sich anders anfühlt als im Spiel, ADS-Wert anpassen.
+
+## Sound
+
+Treffer-, Fehlschuss- und Rundenende-Sounds; per Haken abschaltbar.
 
 Einstellungen und Bestwerte werden lokal im Browser gespeichert.

@@ -6,7 +6,7 @@
 <style>
   html, body { margin: 0; height: 100%; background: #0d0f12; color: #e6e6e6; font: 15px/1.4 system-ui, sans-serif; overflow: hidden; }
   canvas { display: block; width: 100vw; height: 100vh; }
-  #menu { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8,10,12,.85); }
+  #menu { position: fixed; inset: 0; overflow: auto; display: flex; align-items: center; justify-content: center; background: rgba(8,10,12,.85); }
   #menu.hidden { display: none; }
   .panel { width: 560px; max-width: 92vw; background: #16191e; border: 1px solid #2a2f36; border-radius: 10px; padding: 24px; }
   h1 { margin: 0 0 4px; font-size: 22px; }
@@ -26,6 +26,12 @@
   button .best { color: #f0b429; }
   #result { margin-bottom: 16px; padding: 12px 14px; border-radius: 8px; background: #1d2228; display: none; }
   #result.show { display: block; }
+  .scopes { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .scopes button { padding: 7px 12px; text-align: center; }
+  .scopes button[aria-pressed=true] { background: #f0b429; color: #111; border-color: #f0b429; }
+  .grid5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .row { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 13px; color: #b5bcc6; }
+  .row label { flex-direction: row; align-items: center; }
   #hud { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); font-variant-numeric: tabular-nums; color: #b5bcc6; pointer-events: none; }
 </style>
 </head>
@@ -48,6 +54,21 @@
       </div>
       <div id="info"></div>
     </fieldset>
+    <fieldset>
+      <legend>Womit spielst du? (ADS-Sens wie in R6, Standard 50)</legend>
+      <div class="scopes">
+        <button data-scope="hip">Hüfte</button><button data-scope="ads1">1.0x</button><button data-scope="ads25">2.5x</button>
+        <button data-scope="ads35">3.5x</button><button data-scope="ads5">5.0x</button><button data-scope="ads12">12.0x</button>
+      </div>
+      <div class="grid5">
+        <label>1.0x <input id="ads1" type="number" step="1" min="1" max="200"></label>
+        <label>2.5x <input id="ads25" type="number" step="1" min="1" max="200"></label>
+        <label>3.5x <input id="ads35" type="number" step="1" min="1" max="200"></label>
+        <label>5.0x <input id="ads5" type="number" step="1" min="1" max="200"></label>
+        <label>12.0x <input id="ads12" type="number" step="1" min="1" max="200"></label>
+      </div>
+      <div class="row"><label><input id="sound" type="checkbox"> Sound</label></div>
+    </fieldset>
     <div class="modes">
       <button data-mode="grid"><b>Gridshot</b><small>3 Ziele, so schnell wie möglich</small><small class="best"></small></button>
       <button data-mode="flick"><b>Flick</b><small>Weite Flicks + Over/Undershoot-Analyse</small><small class="best"></small></button>
@@ -64,7 +85,8 @@ const degPerCount = (sens, mult) => sens * mult * R6_YAW;
 const cmPer360 = (sens, mult, dpi) => 360 / degPerCount(sens, mult) / dpi * 2.54;
 console.assert(Math.abs(degPerCount(10, 0.02) - 0.0572958) < 1e-6, 'R6 yaw formula');
 
-const DEFAULTS = { sensX: 10, sensY: 10, fov: 84, dpi: 800, mult: 0.02 };
+const DEFAULTS = { sensX: 10, sensY: 10, fov: 84, dpi: 800, mult: 0.02, ads1: 50, ads25: 50, ads35: 50, ads5: 50, ads12: 50 };
+const SCOPES = { hip: 1, ads1: 1, ads25: 2.5, ads35: 3.5, ads5: 5, ads12: 12 };
 const cfg = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('r6aim.cfg') || '{}'));
 const best = JSON.parse(localStorage.getItem('r6aim.best') || '{}');
 const $ = id => document.getElementById(id);
@@ -76,12 +98,44 @@ for (const k of Object.keys(DEFAULTS)) {
     if (v > 0) { cfg[k] = v; localStorage.setItem('r6aim.cfg', JSON.stringify(cfg)); showInfo(); }
   });
 }
+let scope = SCOPES[localStorage.getItem('r6aim.scope')] ? localStorage.getItem('r6aim.scope') : 'hip';
+// shortcut: 1.0x is treated as no magnification and ADS 50 as focal-length match (0% monitor distance) – approximates R6, check feel in-game.
+const zoom = () => SCOPES[scope];
+const adsScale = (ads, z) => ads / 50 / z;
+const sensScale = () => scope === 'hip' ? 1 : adsScale(cfg[scope], zoom());
+console.assert(adsScale(50, 5) === 0.2 && adsScale(100, 1) === 2, 'ADS scale');
+function pickScope(k) {
+  scope = k; localStorage.setItem('r6aim.scope', k);
+  document.querySelectorAll('[data-scope]').forEach(b => b.setAttribute('aria-pressed', b.dataset.scope === k));
+  showBest();
+}
+document.querySelectorAll('[data-scope]').forEach(b => b.addEventListener('click', () => pickScope(b.dataset.scope)));
+pickScope(scope);
+
+$('sound').checked = localStorage.getItem('r6aim.sound') !== '0';
+$('sound').addEventListener('change', () => localStorage.setItem('r6aim.sound', $('sound').checked ? '1' : '0'));
+let ac;
+function beep(freq, dur, type = 'sine', vol = 0.15) {
+  if (!$('sound').checked) return;
+  ac ||= new AudioContext();
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+}
+const sfx = {
+  hit: () => beep(880, 0.09, 'triangle', 0.2),
+  miss: () => beep(140, 0.07, 'square', 0.05),
+  on: () => beep(620, 0.04, 'sine', 0.08),
+  end: () => { beep(660, 0.15); setTimeout(() => beep(990, 0.3), 150); },
+};
+
 function showInfo() {
   $('info').textContent = `${cmPer360(cfg.sensX, cfg.mult, cfg.dpi).toFixed(1)} cm für eine 360°-Drehung · ${degPerCount(cfg.sensX, cfg.mult).toFixed(5)}°/Count`;
 }
 function showBest() {
   document.querySelectorAll('[data-mode]').forEach(b => {
-    const v = best[b.dataset.mode];
+    const v = best[b.dataset.mode + '@' + scope];
     b.querySelector('.best').textContent = v == null ? '' : `Bestwert: ${v}${b.dataset.mode === 'track' ? ' %' : ''}`;
   });
 }
@@ -106,32 +160,34 @@ function project(ty, tp, radius) {
   const f = (H / 2) / Math.tan(vfov() * RAD / 2);
   return { x: W / 2 + x1 * f / z2, y: H / 2 - y2 * f / z2, r: radius * f / z2 };
 }
-// R6's FOV slider is vertical FOV at 16:9; keep that vertical value on any screen.
-const vfov = () => cfg.fov;
+// R6's FOV slider is vertical FOV at 16:9; keep that vertical value on any screen. Scopes narrow it by the zoom factor.
+const vfov = () => 2 * Math.atan(Math.tan(cfg.fov * RAD / 2) / zoom()) / RAD;
 
 // ---------- Game ----------
 const MODES = {
-  grid:  { size: 0.45, count: 3, spawn: () => [rnd(-14, 14), rnd(-8, 8)] },
-  flick: { size: 0.3,  count: 1, spawn: () => { let y, p; do { y = rnd(-45, 45); p = rnd(-12, 12); } while (Math.hypot(y - yaw, p - pitch) < 15); return [y, p]; } },
+  // Angles and sizes are divided by zoom so a scope round looks the same on screen but needs scope-sized mouse moves.
+  grid:  { size: 0.45, count: 3, spawn: z => [rnd(-14, 14) / z, rnd(-8, 8) / z] },
+  flick: { size: 0.3,  count: 1, spawn: z => { let y, p; do { y = rnd(-45, 45) / z; p = rnd(-12, 12) / z; } while (Math.hypot(y - yaw, p - pitch) < 15 / z); return [y, p]; } },
   track: { size: 0.4,  count: 1, spawn: () => [0, 0] },
 };
 const ROUND = 30;
 const rnd = (a, b) => a + Math.random() * (b - a);
+const size = () => MODES[game.mode].size / zoom();
 let game = null;
 
 function start(mode) {
-  game = { mode, targets: [], hits: 0, shots: 0, t0: performance.now(), onT: 0, totT: 0, flickErr: [], vel: 0, nextTurn: 0 };
+  game = { mode, targets: [], hits: 0, shots: 0, t0: performance.now(), onT: 0, totT: 0, flickErr: [], vel: 0, nextTurn: 0, wasOn: false };
   yaw = 0; pitch = 0;
   for (let i = 0; i < MODES[mode].count; i++) spawn();
   $('menu').classList.add('hidden');
   cv.requestPointerLock({ unadjustedMovement: true })?.catch?.(() => cv.requestPointerLock());
 }
 function spawn() {
-  const [y, p] = MODES[game.mode].spawn();
+  const [y, p] = MODES[game.mode].spawn(zoom());
   game.targets.push({ y, p, sy: yaw, sp: pitch, shot: false });
 }
 function hitIndex() {
-  return game.targets.findIndex(t => { const s = project(t.y, t.p, MODES[game.mode].size); return s && Math.hypot(s.x - W / 2, s.y - H / 2) <= s.r; });
+  return game.targets.findIndex(t => { const s = project(t.y, t.p, size()); return s && Math.hypot(s.x - W / 2, s.y - H / 2) <= s.r; });
 }
 function end(aborted) {
   if (!game) return;
@@ -140,6 +196,7 @@ function end(aborted) {
   $('menu').classList.remove('hidden');
   const r = $('result');
   if (aborted) { r.classList.remove('show'); return; }
+  sfx.end();
   const acc = g.shots ? Math.round(g.hits / g.shots * 100) : 0;
   let score, text;
   if (g.mode === 'track') {
@@ -155,8 +212,9 @@ function end(aborted) {
       : avg < -4 ? `Du <b>undershootest</b> im Schnitt um ${(-avg).toFixed(0)} %. Mutiger durchziehen – oder Sens leicht hoch.`
       : `Deine Flick-Weite passt (Abweichung ${avg.toFixed(0)} %). Sens fühlt sich für dich richtig an.`);
   }
-  if (best[g.mode] == null || score > best[g.mode]) { best[g.mode] = score; localStorage.setItem('r6aim.best', JSON.stringify(best)); text += '<br><b style="color:#f0b429">Neuer Bestwert!</b>'; showBest(); }
-  r.innerHTML = text; r.classList.add('show');
+  const bk = g.mode + '@' + scope;
+  if (best[bk] == null || score > best[bk]) { best[bk] = score; localStorage.setItem('r6aim.best', JSON.stringify(best)); text += '<br><b style="color:#f0b429">Neuer Bestwert!</b>'; showBest(); }
+  r.innerHTML = `<small>${document.querySelector('[data-scope=' + scope + ']').textContent}</small> · ` + text; r.classList.add('show');
 }
 
 document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => start(b.dataset.mode)));
@@ -165,8 +223,8 @@ document.addEventListener('pointerlockerror', () => { if (game) { end(true); ale
 
 document.addEventListener('mousemove', e => {
   if (!game || !document.pointerLockElement) return;
-  yaw += e.movementX * degPerCount(cfg.sensX, cfg.mult);
-  pitch = Math.max(-89, Math.min(89, pitch - e.movementY * degPerCount(cfg.sensY, cfg.mult)));
+  yaw += e.movementX * degPerCount(cfg.sensX, cfg.mult) * sensScale();
+  pitch = Math.max(-89, Math.min(89, pitch - e.movementY * degPerCount(cfg.sensY, cfg.mult) * sensScale()));
 });
 document.addEventListener('mousedown', e => {
   if (!game || !document.pointerLockElement || e.button !== 0 || game.mode === 'track') return;
@@ -176,10 +234,10 @@ document.addEventListener('mousedown', e => {
     // Error along the flick direction, relative to flick length: >0 overshoot, <0 undershoot. First shot per target only.
     const t = game.targets[0];
     const dy = t.y - t.sy, dp = t.p - t.sp, L = Math.hypot(dy, dp);
-    if (!t.shot && L > 5) game.flickErr.push((((yaw - t.sy) * dy + (pitch - t.sp) * dp) / L - L) / L);
+    if (!t.shot && L > 5 / zoom()) game.flickErr.push((((yaw - t.sy) * dy + (pitch - t.sp) * dp) / L - L) / L);
     t.shot = true;
   }
-  if (i >= 0) { game.hits++; game.targets.splice(i, 1); spawn(); }
+  if (i >= 0) { game.hits++; game.targets.splice(i, 1); spawn(); sfx.hit(); } else sfx.miss();
 });
 
 let last = performance.now();
@@ -187,30 +245,39 @@ function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.1); last = now;
   ctx.fillStyle = '#0d0f12'; ctx.fillRect(0, 0, W, H);
 
-  // Reference dots every 10° so turning is visible.
+  // Reference dots (every 10° at hipfire, finer in scopes) so turning is visible; only those near the view.
+  const z = zoom(), st = 10 / z;
   ctx.fillStyle = '#2a3038';
-  for (let y = -180; y < 180; y += 10) for (let p = -80; p <= 80; p += 10) {
-    const s = project(y, p, 0.04); if (s) { ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(s.r, 1), 0, 7); ctx.fill(); }
-  }
+  for (let y = Math.floor((yaw - 80 / z) / st) * st; y < yaw + 80 / z; y += st)
+    for (let p = Math.max(-85, Math.floor((pitch - 50 / z) / st) * st); p <= Math.min(85, pitch + 50 / z); p += st) {
+      const s = project(y, p, 0.04 / z); if (s) { ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(s.r, 1), 0, 7); ctx.fill(); }
+    }
 
   if (game) {
     const left = ROUND - (now - game.t0) / 1000;
     if (game.mode === 'track') {
       const t = game.targets[0];
-      if (now > game.nextTurn) { game.vel = rnd(25, 60) * (Math.random() < 0.5 ? -1 : 1); game.nextTurn = now + rnd(400, 1400); }
-      if (Math.abs(t.y + game.vel * dt) > 35) game.vel = -game.vel;
-      t.y += game.vel * dt; t.p = Math.sin(now / 900) * 4;
-      game.totT += dt; if (hitIndex() === 0) game.onT += dt;
+      if (now > game.nextTurn) { game.vel = rnd(25, 60) / z * (Math.random() < 0.5 ? -1 : 1); game.nextTurn = now + rnd(400, 1400); }
+      if (Math.abs(t.y + game.vel * dt) > 35 / z) game.vel = -game.vel;
+      t.y += game.vel * dt; t.p = Math.sin(now / 900) * 4 / z;
+      game.totT += dt;
+      const on = hitIndex() === 0;
+      if (on) game.onT += dt;
+      if (on && !game.wasOn) sfx.on();
+      game.wasOn = on;
     }
     for (const [i, t] of game.targets.entries()) {
-      const s = project(t.y, t.p, MODES[game.mode].size); if (!s) continue;
+      const s = project(t.y, t.p, size()); if (!s) continue;
       const on = game.mode === 'track' && hitIndex() === i;
       ctx.fillStyle = on ? '#3ddc84' : '#f0b429';
       ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 7); ctx.fill();
     }
-    $('hud').textContent = game.mode === 'track'
+    if (z > 1) { // scope: darken everything outside a round lens
+      ctx.fillStyle = 'rgba(0,0,0,.85)'; ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(W / 2, H / 2, H * 0.46, 0, 7); ctx.fill('evenodd');
+    }
+    $('hud').textContent = (scope === 'hip' ? '' : document.querySelector('[data-scope=' + scope + ']').textContent + ' · ') + (game.mode === 'track'
       ? `${Math.max(0, left).toFixed(1)} s · ${Math.round(game.onT / Math.max(game.totT, 1e-9) * 100)} % auf Ziel`
-      : `${Math.max(0, left).toFixed(1)} s · ${game.hits} Treffer`;
+      : `${Math.max(0, left).toFixed(1)} s · ${game.hits} Treffer`);
     // Crosshair
     const c = 6 * devicePixelRatio;
     ctx.strokeStyle = '#fff'; ctx.lineWidth = devicePixelRatio;
